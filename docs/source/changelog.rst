@@ -144,6 +144,9 @@ Fixed
   elements when ``EntityCfg.sort_actuators=True``. Contribution by @saikishor.
 - Pinhole ray patterns created from an intrinsic matrix now respect both focal
   lengths and an off-center principal point.
+- ``PinholeCameraPatternCfg.from_mujoco_camera()`` now respects the camera's
+  ``principal`` offset, which shifts its rays in the same way as the ``CameraSensor``
+  pixels.
 - Observations no longer read sensor data cached before the ``forward()`` at the
   end of ``step()``, which made contact observations depend on whether another
   environment reset that step. The simulation now invalidates sensor caches

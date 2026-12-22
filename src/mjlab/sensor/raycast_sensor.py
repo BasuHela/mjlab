@@ -190,6 +190,8 @@ class PinholeCameraPatternCfg:
     Returns:
       Tuple of (local_offsets [N, 3], local_directions [N, 3]).
     """
+    shift_x, shift_y = 0.0, 0.0  # Principal point offset at unit depth.
+
     # Resolve camera parameters.
     if self._camera_name is not None:
       if mj_model is None:
@@ -208,6 +210,7 @@ class PinholeCameraPatternCfg:
         focal = intrinsic[:2]  # [fx, fy]
         h_fov_rad = 2 * math.atan(sensorsize[0] / (2 * focal[0]))
         v_fov_rad = 2 * math.atan(sensorsize[1] / (2 * focal[1]))
+        shift_x, shift_y = (intrinsic[2:] / focal).tolist()
       else:
         # Read vertical FOV directly from MuJoCo.
         v_fov_rad = math.radians(mj_model.cam_fovy[cam_id])
@@ -229,8 +232,9 @@ class PinholeCameraPatternCfg:
       x = (cols - cx) / fx
       y = (cy - rows) / fy
     else:
-      x = (cols / width * 2 - 1) * math.tan(h_fov_rad / 2)
-      y = (1 - rows / height * 2) * math.tan(v_fov_rad / 2)
+      # MuJoCo's principal point shifts the view toward +x and -y.
+      x = (cols / width * 2 - 1) * math.tan(h_fov_rad / 2) + shift_x
+      y = (1 - rows / height * 2) * math.tan(v_fov_rad / 2) - shift_y
     grid_x, grid_y = torch.meshgrid(x, y, indexing="xy")
 
     # Convert to ray directions (MuJoCo camera: -Z forward, +X right, +Y up).

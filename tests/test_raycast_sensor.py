@@ -6,6 +6,7 @@ import math
 import warnings
 
 import mujoco
+import numpy as np
 import pytest
 import torch
 from conftest import get_test_device, make_scene_and_sim
@@ -760,6 +761,33 @@ def test_pinhole_from_mujoco_camera(device):
   sim.sense()
   data = sensor.data
   assert torch.all(data.distances >= 0)  # Should hit floor
+
+
+def test_pinhole_from_mujoco_camera_respects_principal_point():
+  """An off-center principal point shifts the rays like MuJoCo's view frustum."""
+  model = mujoco.MjModel.from_xml_string("""
+    <mujoco>
+      <worldbody>
+        <camera name="cam" resolution="2 2" sensorsize="0.004 0.004"
+                focal="0.002 0.002" principal="0.0005 0.0003"/>
+      </worldbody>
+    </mujoco>
+  """)
+  cam = mujoco.MjvCamera()
+  cam.type = mujoco.mjtCamera.mjCAMERA_FIXED
+  cam.fixedcamid = 0
+  # Distances from the optical axis to (top, bottom) and (left, right) at clip[0].
+  vertical, horizontal, clip = np.zeros((3, 2), dtype=np.float32)
+  mujoco.mjv_cameraFrustum(vertical, horizontal, clip, model, cam)
+  center_x = (horizontal[1] - horizontal[0]) / (2 * clip[0])
+  center_y = (vertical[0] - vertical[1]) / (2 * clip[0])
+
+  cfg = PinholeCameraPatternCfg.from_mujoco_camera("cam")
+  _, directions = cfg.generate_rays(model, "cpu")
+  slopes = directions[:, :2] / -directions[:, 2:]
+  centered = torch.tensor([[-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]])
+  expected = centered + torch.tensor([center_x, center_y])
+  torch.testing.assert_close(slopes, expected)
 
 
 def test_pinhole_from_mujoco_camera_fovy_mode(device):
